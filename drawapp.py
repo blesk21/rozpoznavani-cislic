@@ -64,31 +64,51 @@ class DrawApp:
         )
 
     def predict(self):
-        # Zmenšení obrázku
-        small = self.image.resize((28, 28))
+        # Převod na černé pozadí a bílou číslici
+        small = ImageOps.invert(self.image)
 
-        # Inverze barev
-        small = ImageOps.invert(small)
+        # Najdeme oblast, kde je nakreslená číslice
+        bbox = small.getbbox()
+
+        if bbox is None:
+            messagebox.showwarning(
+                "Upozornění",
+                "Nejdříve nakresli číslici."
+            )
+            return
+
+        # Oříznutí prázdných okrajů
+        small = small.crop(bbox)
+
+        # Zachování poměru stran a zmenšení na maximálně 20x20
+        small.thumbnail((20, 20), Image.Resampling.LANCZOS)
+
+        # Vytvoření nového obrázku 28x28
+        new_image = Image.new("L", (28, 28), 0)
+
+        # Vycentrování číslice
+        x = (28 - small.width) // 2
+        y = (28 - small.height) // 2
+
+        new_image.paste(small, (x, y))
 
         # Uložení obrázku pro kontrolu
-        small.save("debug_vstup.png")
+        new_image.save("debug_vstup.png")
 
         # Převod na numpy array
-        small = np.array(small).astype("float32") / 255
+        image_array = np.array(new_image).astype("float32") / 255
+        image_array = image_array.reshape(1, 28, 28, 1)
 
-        # Úprava rozměrů pro neuronovou síť
-        small = small.reshape(1, 28, 28, 1)
+        # Rozpoznání číslice
+        prediction = self.model.predict(image_array, verbose=0)[0]
 
-        # Predikce
-        prediction = self.model.predict(small, verbose=0)[0]
-
-        # Tři nejpravděpodobnější výsledky
+        # Výběr tří nejpravděpodobnějších výsledků
         top3 = np.argsort(prediction)[-3:][::-1]
 
         number = int(top3[0])
 
-        vysledek = f"Předpovězená číslice: {number}\n\n"
-        vysledek += "Další možnosti:\n"
+        vysledek = f"Rozpoznaná číslice: {number}\n\n"
+        vysledek += "Pravděpodobnosti:\n"
 
         for digit in top3:
             procenta = prediction[digit] * 100
